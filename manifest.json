@@ -1,0 +1,26 @@
+{
+  "name": "Best Inbox",
+  "short_name": "Inbox",
+  "description": "One inbox for to-dos, ideas, links, notes and photos.",
+  "lang": "en-GB",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF6E8",
+  "theme_color": "#5A2D0C",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [ { "name": "photos", "accept": ["image/*"] } ]
+    }
+  }
+}
