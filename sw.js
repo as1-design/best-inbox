@@ -1,6 +1,6 @@
 // Best Inbox service worker.
 // Change CACHE every time you upload new files, or phones keep the old version.
-const CACHE = 'best-inbox-v0.2.0';
+const CACHE = 'best-inbox-v0.2.1';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

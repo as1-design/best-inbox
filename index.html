@@ -5,7 +5,9 @@
             down on the phone, then sort them into areas, goals and projects
             on the Mac. No AI: your own keyword rules suggest where things go,
             and you always confirm.
-  Version:  0.2.0 · 2026-11-30 (drawn cup with steam; To-do / Idea / Info tags
+  Version:  0.2.1 · 2026-12-05 (next actions: Enter adds them, Save keeps a typed
+            one, and the newest added shows as the next action)
+            0.2.0 · 2026-11-30 (drawn cup with steam; To-do / Idea / Info tags
             and your own tags under the Jot box)
   Edit:     The starting areas, goals, projects, rules and settings are in the
             CONTENT section at the top of the script. They are only used the
@@ -223,6 +225,7 @@ legend{font:700 .8rem/1.3 var(--heading);color:var(--ink-soft);margin-bottom:var
 .newtag{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
 .newtag input{width:min(220px,58vw);min-height:40px}
 .tag.utag{background:var(--accent-soft);color:var(--head)}
+.nexttxt{font-weight:700;color:var(--ink)}
 .jot-actions .btn.primary{min-width:168px}
 .codes{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-3);font-size:.9rem;color:var(--ink-soft)}
 .codes kbd{font:800 .9rem/1 var(--heading);color:var(--head);background:var(--card-2);border-radius:6px;padding:3px 7px;margin-right:4px}
@@ -500,7 +503,7 @@ const TEXT = {
 /* ===================================================================
    2. STATE AND LOGIC
    =================================================================== */
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const KEY = 'best-inbox.v1';
 const KINDS = ['items','areas','goals','projects','rules','tags'];
 const JOT_KINDS = ['todo','idea','note'];   // the tags under the Jot box; links and photos are recognised by themselves
@@ -658,10 +661,16 @@ function load(){
 }
 const daysSince = ms => Math.floor((Date.now() - ms) / 864e5);
 const isStale = it => isOpen(it) && it.status !== 'inbox' && it.status !== 'notnow' && daysSince(it.u) >= S.set.stale;
-function nextAction(pid){
+// A project's next actions: its to-dos in Now first, then Next. One added with "Add as next" goes to the
+// top (its o is minus the time it was added, so the newest comes first); otherwise the oldest comes first.
+function nextActions(pid){
   const open = items().filter(it => it.type === 'todo' && inProject(it, pid) && ['now','next'].includes(it.status));
-  open.sort((a, b) => (a.status === 'now' ? 0 : 1) - (b.status === 'now' ? 0 : 1) || a.c - b.c);
-  return open[0] || null;
+  return open.sort((a, b) => (a.status === 'now' ? 0 : 1) - (b.status === 'now' ? 0 : 1) || (a.o || 0) - (b.o || 0) || a.c - b.c);
+}
+const nextAction = pid => nextActions(pid)[0] || null;
+function addNextAction(pid, text){
+  const t = str(text, 4000).trim(); if (!t || !S.projects[pid]) return null;
+  const it = newItem({ text:t, type:'todo', home:'p:' + pid, status:'next', o:-Date.now() }); save(); return it;
 }
 
 /* ---------- capture ---------- */
@@ -1448,13 +1457,15 @@ function vPlace(){
   const opt = (list, sel, none) => `<option value="">${none}</option>` + list.map(x => `<option value="${esc(x.id)}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   let body = `<label class="field"><span>Name</span><input type="text" data-p="name" value="${esc(d.name)}" id="p-name" maxlength="80"></label>`;
   if (k === 'projects'){
-    const na = P.id ? nextAction(P.id) : null;
+    const nas = P.id ? nextActions(P.id) : [], na = nas[0];
+    const then = nas.slice(1, 4).map(mainText);
     const its = P.id ? items().filter(it => inProject(it, P.id) && it.status !== 'archived') : [];
     body += `<div class="twocol"><label class="field"><span>Area</span><select data-p="area">${opt(areas(), d.area, '— No area —')}</select></label>
       <label class="field"><span>Serves the goal</span><select data-p="goal">${opt(goals(), d.goal, '— No goal —')}</select></label></div>
       <fieldset><legend>Status</legend><div class="seg"><button type="button" data-act="pStatus" data-v="active" aria-pressed="${d.status !== 'done'}">Active</button><button type="button" data-act="pStatus" data-v="done" aria-pressed="${d.status === 'done'}">Finished</button></div></fieldset>
-      <div class="card"><h3>Next action</h3><p class="${na ? '' : 'flag'}" style="margin:6px 0 10px">${na ? esc(mainText(na)) : '⚑ No next action yet'}</p>
-        <div class="row-btns"><label class="sr" for="p-next">New next action</label><input type="text" id="p-next" data-p="next" placeholder="The very next step" style="flex:1 1 220px" value="${esc(P.next)}">
+      <div class="card"><h3>Next action</h3><p class="${na ? 'nexttxt' : 'flag'}" style="margin:6px 0 4px">${na ? esc(mainText(na)) : '⚑ No next action yet'}</p>
+        ${then.length ? `<p class="muted" style="margin:0 0 6px">Then: ${then.map(esc).join(' · ')}${nas.length > 4 ? ` · +${nas.length - 4} more` : ''}</p>` : ''}
+        <div class="row-btns" style="margin-top:8px"><label class="sr" for="p-next">New next action</label><input type="text" id="p-next" data-p="next" placeholder="The very next step" enterkeyhint="done" style="flex:1 1 220px" value="${esc(P.next)}">
         <button type="button" class="btn" data-act="addNext">Add as next</button></div></div>
       ${its.length ? `<section><h3 style="margin-bottom:8px">In this project</h3><div class="stack">${its.map(it => itemCard(it, { home:false, status:true })).join('')}</div></section>` : ''}`;
   }
@@ -1478,7 +1489,11 @@ function pSave(stay = false){
   const keep = { projects:['name','area','goal','status','doneAt'], goals:['name','why','end','status','doneAt'], areas:['name'] }[k];
   keep.forEach(f => x[f] = typeof d[f] === 'string' ? d[f] : x[f]);
   stamp(x); save();
+  // a next action typed but not yet added is kept when you press Save
+  const pending = k === 'projects' && !stay ? (P.next || '').trim() : '';
+  if (pending){ addNextAction(P.id, pending); P.next = ''; }
   if (!stay) show(UI.prev);
+  if (pending) toast('Saved, with the new next action.');
   return true;
 }
 
@@ -1656,7 +1671,7 @@ const ACTS = {
     const P = UI.place, text = (P.next || '').trim();
     if (!text){ UI.refocus = '#p-next'; renderView(false); return; }
     if (!P.id || S.projects[P.id].name !== P.d.name || !P.d.name){ if (!pSave(true)) return; }
-    newItem({ text, type:'todo', home:'p:' + P.id, status:'next' }); save();
+    addNextAction(P.id, text);
     P.next = ''; UI.refocus = '#p-next'; renderView(false); toast('Next action added.');
   },
   // settings
@@ -1733,6 +1748,7 @@ document.addEventListener('change', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.target.id === 'p-next' && e.key === 'Enter' && !e.isComposing){ e.preventDefault(); ACTS.addNext(); return; }
   if (e.target.dataset && e.target.dataset.nt){
     const ctx = e.target.dataset.nt;
     if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); ACTS.tagAdd({ dataset:{ ctx } }); return; }
